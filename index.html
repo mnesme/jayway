@@ -563,33 +563,57 @@
   // null by the time the load event fires — so the button would have nowhere to
   // attach. We instead point it at a stable element (#scheduling-target).
   //
-  // Device-aware config: desktop and mobile load different button variants.
-  // "Desktop" is aligned with the CSS layout breakpoint (>980px).
-  var SCHEDULING_URL = 'https://calendar.google.com/calendar/appointments/schedules/AcZssZ21GjhJ_T3Bwly2rQ9_kLe2gfZjqpGgs2hIZNn-pdqn3CesH2uxy-04O782ku36VZZuem7ua9gD?gv=true';
+  // Desktop and mobile point at DIFFERENT booking schedules.
+  var DESKTOP_CONFIG = {
+    url: 'https://calendar.google.com/calendar/appointments/schedules/AcZssZ21GjhJ_T3Bwly2rQ9_kLe2gfZjqpGgs2hIZNn-pdqn3CesH2uxy-04O782ku36VZZuem7ua9gD?gv=true',
+    color: '#039BE5',
+    label: 'Book an appointment',
+  };
+  var MOBILE_CONFIG = {
+    url: 'https://calendar.google.com/calendar/appointments/schedules/AcZssZ0468LJa1EuRC0Wc9NbDVuSIE7SlIkFWKGZD-jCaCLqtOcHg0i5iwOwAg8FmKZVrv8OeyMzBNRX?gv=true',
+    color: '#039BE5',
+    label: 'Book an appointment',
+  };
 
-  function getSchedulingConfig() {
-    var isDesktop = window.matchMedia('(min-width: 981px)').matches;
-    if (isDesktop) {
-      return { color: '#039BE5', label: 'Book an appointment' };   // desktop
-    }
-    return { color: '#000000', label: 'Schedule a Call' };          // mobile fallback
+  // Decide mobile vs desktop.
+  //  - ?widget=mobile / ?widget=desktop  → force a variant (handy for testing on one device)
+  //  - otherwise: treat as mobile if it's a touch device OR the viewport is narrow.
+  //    Using pointer:coarse (not just width) means a real phone is detected as mobile
+  //    even if something reports an odd width, and a mouse desktop stays desktop.
+  function deviceIsMobile() {
+    var forced = new URLSearchParams(location.search).get('widget');
+    if (forced === 'mobile') return true;
+    if (forced === 'desktop') return false;
+    return window.matchMedia('(pointer: coarse)').matches
+        || window.matchMedia('(max-width: 980px)').matches;
   }
 
-  function initSchedulingButton() {
-    if (window.calendar && calendar.schedulingButton) {
-      var cfg = getSchedulingConfig();
-      calendar.schedulingButton.load({
-        url: SCHEDULING_URL,
-        color: cfg.color,
-        label: cfg.label,
-        target: document.getElementById('scheduling-target'),
-      });
-    } else {
-      // script not ready yet (it loads async) — retry briefly
-      setTimeout(initSchedulingButton, 150);
+  var loadedAsMobile = null; // tracks which variant is currently rendered
+
+  function renderSchedulingButton() {
+    if (!(window.calendar && calendar.schedulingButton)) {
+      setTimeout(renderSchedulingButton, 150); // async script not ready yet
+      return;
     }
+    var isMobile = deviceIsMobile();
+    if (isMobile === loadedAsMobile) return; // already showing the right one
+    loadedAsMobile = isMobile;
+
+    var cfg = isMobile ? MOBILE_CONFIG : DESKTOP_CONFIG;
+    var target = document.getElementById('scheduling-target');
+    target.innerHTML = ''; // remove any previously rendered button before re-rendering
+    calendar.schedulingButton.load({
+      url: cfg.url,
+      color: cfg.color,
+      label: cfg.label,
+      target: target,
+    });
+    console.log('[scheduling] loaded', isMobile ? 'MOBILE' : 'DESKTOP', '→', cfg.url);
   }
-  window.addEventListener('load', initSchedulingButton);
+
+  window.addEventListener('load', renderSchedulingButton);
+  // Re-evaluate if the viewport crosses the breakpoint (e.g. resizing/rotating).
+  window.addEventListener('resize', renderSchedulingButton);
 </script>
 
 </body>
